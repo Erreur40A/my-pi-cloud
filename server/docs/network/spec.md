@@ -58,6 +58,7 @@ location /api/ {
 }
 ```
 
+- **Nginx strips the `/api` prefix** (`proxy_pass` with a trailing `/`): the browser calls `/api/signup`, Spring receives `/signup`. Controllers and the `SecurityFilterChain` use paths without `/api`. Why: the prefix only exists to route the shared origin between the web app and the API; it is Nginx's concern, not Spring's. Spring's own paths stay the same with or without the proxy (e.g. the Compose healthcheck calls `/actuator/health` directly on the container).
 - `try_files`: a React app has a single `index.html`; routes such as `/trash` do not exist on disk. Nginx serves the file if it exists, otherwise `index.html`, and React renders the page from the URL.
 - `client_max_body_size` just above the chunk size (e.g. `11m`): chunk bodies are raw binary (see [file-storage](../file-storage/spec.md#2-chunks)), not JSON.
 - Port 80 only **redirects to HTTPS** (`301`), so that typing the bare name in a browser works. Nothing is served over HTTP.
