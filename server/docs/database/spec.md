@@ -65,11 +65,12 @@ See [auth](../auth/spec.md#accounts).
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | `uuid` | primary key, `DEFAULT uuidv7()` | see [Ids](#ids) |
-| `email` | `text` | `NOT NULL`, unique, must equal `lower(trim(email))` | login identifier, not the primary key |
+| `email` | domain `email` (over `text`) | `NOT NULL`, unique (`users_email_unique`), the domain checks it equals `lower(trim(value))` | login identifier, not the primary key |
 | `password_hash` | `text` | `NOT NULL` | Argon2id encoded string, salt and parameters included (see [auth](../auth/spec.md#passwords)) |
 | `created_at` | `timestamptz` | `NOT NULL`, `DEFAULT now()` | |
 | `updated_at` | `timestamptz` | `NOT NULL`, `DEFAULT now()`, set by a trigger on `UPDATE` | when the email or the password last changed |
 
+- The entity maps `email` with `@Column(columnDefinition = "email")`. Why: JDBC reports a domain as `DISTINCT`, not `VARCHAR`, and `ddl-auto=validate` refuses to start when a `String` faces it; `columnDefinition` gives the validator the column's real type name. The domain is kept rather than a plain `text` column with a `CHECK`: the rule then applies to every column that will hold an email.
 - The `updated_at` trigger lives in the database, not in Hibernate (`@UpdateTimestamp`) or the service: the `DEFAULT` only applies on `INSERT`, and a trigger also covers an `UPDATE` run by hand in `psql`.
 - The trigger has no `WHEN (OLD.* IS DISTINCT FROM NEW.*)` clause: an `UPDATE` that changes nothing still moves `updated_at`. Accepted because Hibernate's dirty checking only sends an `UPDATE` for an entity whose fields actually changed. Exceptions to keep in mind: bulk JPQL/HQL updates (`UPDATE User u SET …`) and native queries bypass dirty checking, as do `UPDATE`s run by hand in `psql`.
 
