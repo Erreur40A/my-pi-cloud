@@ -17,6 +17,10 @@
 
 - Hashed with **Argon2id** through Spring Security's `Argon2PasswordEncoder`.
 - The encoder generates the salt and stores it, with its parameters, inside the encoded string (`$argon2id$v=19$m=…,t=…,p=…$<salt>$<hash>`): a single `password_hash` column, no salt to manage by hand.
+- Parameters: **19 MiB of memory (`19456` KiB), 2 iterations, parallelism 1**, with a 16-byte salt and a 32-byte hash. These are the minimum settings recommended by the OWASP Password Storage Cheat Sheet.
+  - Why not Spring's `defaultsForSpringSecurity_v5_8()`: it uses 16 MiB, slightly below that recommendation.
+  - Cost on the Pi (8 GB of RAM): five simultaneous logins take about 95 MiB, freed once each hash is computed.
+  - The parameters can be raised later without breaking existing accounts: each stored hash carries the ones it was computed with.
 - Why not SHA-256/SHA-512, even salted: they are built to be fast. A high-end GPU computes around 20 billion SHA-256 per second, enough to try every 8-character alphanumeric password in a few hours. Argon2id has a tunable time cost and a **memory cost** (tens of MB per attempt), which removes the GPU's advantage: from billions of attempts per second down to thousands.
 - The salt makes identical passwords produce different hashes and makes precomputed tables (rainbow tables) useless. It does **not** make a weak password strong: an attacker holding the database still tries `Password1!` first against each hash, salt or not.
 - Sign-up rule: **at least 12 characters, no composition rule** (no forced uppercase, digit or special character), following ANSSI's recommendation. Why: composition rules produce predictable passwords (`Password1!` meets "upper + lower + digit + special") and push users toward patterns attackers try first; length adds more strength than forced character classes.
@@ -129,4 +133,5 @@ Spring Boot sits behind Nginx: without configuration, every request comes from t
 
 - JWT `alg` header: `EdDSA` (RFC 8037) or the fully specified `Ed25519`; extra dependency Nimbus may need to sign with Ed25519.
 - Where the rate-limit counters live (memory, lost on restart, or database).
+- Limiting simultaneous Argon2id computations: the login rate limit counts failures per (IP, account), so it stops neither a burst of sign-ups nor a burst of logins on many different accounts. 200 at once would need about 3.7 GiB.
 - Cookie paths (e.g. the refresh cookie limited to the refresh endpoint).
