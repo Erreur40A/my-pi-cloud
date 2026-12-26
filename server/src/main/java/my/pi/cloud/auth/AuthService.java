@@ -1,14 +1,14 @@
 package my.pi.cloud.auth;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import my.pi.cloud.auth.dto.SignUpDto;
 import my.pi.cloud.common.user.UserRepository;
@@ -19,20 +19,24 @@ public class AuthService {
   
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
+  private final TransactionTemplate transactionTemplate;
   private static final Logger logger = LoggerFactory.getLogger(AuthService.class);
 
-  public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder){
+  public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, TransactionTemplate transactionTemplate){
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
+    this.transactionTemplate = transactionTemplate;
   }
 
-  @Transactional
   public void signup(SignUpDto signUpDto){
     String hash = passwordEncoder.encode(signUpDto.password());
 
     User user = new User(signUpDto.email(), hash);
+
     try {
-      userRepository.create(user);
+      transactionTemplate.executeWithoutResult(status -> {
+        userRepository.create(user);
+      });
     } catch (DataIntegrityViolationException e) {
       if(isEmailUniqueViolation(e)) {
         logger.warn("Email already in use");
