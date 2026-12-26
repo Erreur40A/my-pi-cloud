@@ -11,18 +11,18 @@ import my.pi.cloud.auth.dto.SignUpDto;
 
 
 @RestController 
-public class UserController {
+public class AuthController {
 
-  private final UserService userService;
+  private final AuthService authService;
 
-  public UserController(UserService userService){
-    this.userService = userService;
+  public AuthController(AuthService authService){
+    this.authService = authService;
   }
 
   @PostMapping("/signup")
   @ResponseStatus(HttpStatus.CREATED)
   public void signup(@RequestBody @Valid SignUpDto signUpDto) {
-    userService.signup(signUpDto);
+    authService.signup(signUpDto);
   }
     
 }

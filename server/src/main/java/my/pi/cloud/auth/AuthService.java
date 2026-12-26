@@ -15,13 +15,13 @@ import my.pi.cloud.common.user.UserRepository;
 import my.pi.cloud.common.user.entity.User;
 
 @Service
-public class UserService {
+public class AuthService {
   
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
-  private static final Logger logger = LoggerFactory.getLogger(UserService.class);
+  private static final Logger logger = LoggerFactory.getLogger(AuthService.class);
 
-  public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder){
+  public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder){
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
   }
