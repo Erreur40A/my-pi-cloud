@@ -36,6 +36,7 @@
   - Why not a vague 400 to hide that the account exists: a distinct status would reveal it anyway, and a catch-all 400 tells a legitimate user nothing. Revealing that an email has an account is accepted: far less serious than a leaked password, sign-up is LAN only, and major providers (Gmail) do the same.
 - **No `SELECT` before the `INSERT`** to check the email. The `users_email_unique` constraint is the only check: the service catches the unique violation and turns it into the 409.
   - Why: a prior `SELECT` adds a round trip and protects nothing. Two concurrent sign-ups both see no row and both insert; only the constraint stops the second one. Without handling that violation, the client would get a 500.
+- **The transaction covers the `INSERT` only**, through a `TransactionTemplate`; the password is hashed before it opens. Why: a transaction holds a database connection from start to end, and Argon2id is slow on purpose. With `@Transactional` on the whole method, a few simultaneous sign-ups would take every connection of the pool while using none of them.
 
 ## Tokens
 
