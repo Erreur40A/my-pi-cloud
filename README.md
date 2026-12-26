@@ -9,11 +9,13 @@ One server, three clients:
 | [`server/`](server/) | Java 25, Spring Boot 4, PostgreSQL | In progress |
 | `web/` | React | Planned |
 | `android/` | Kotlin | Planned |
-| `desktop/` | Rust/Tauri or Compose Multiplatform (not decided yet) | Planned |
+| `desktop/` | Tauri (Rust, React) | Planned |
 
 ## How this project is built
 
-I write all the application code myself. I use an AI assistant (Claude) as a guide, not as a code generator: it asks questions, challenges my design choices and reviews what I write. The reasoning behind each decision is recorded in the specs.
+I write all the application code myself. Claude helps with the tests and the docs: it proposes the test cases, I approve them and review the code. For the specs, it challenges my choices, and I defend them or change my mind.
+
+The reasoning behind each decision is recorded in the [specs](#documentation).
 
 Progress is shared on LinkedIn.
 
@@ -49,17 +51,30 @@ Planned for V2: sharing between users, thumbnails, parallel upload.
 ## Documentation
 
 - [File storage specification](server/docs/file-storage/spec.md): data model, duplicate rules, upload protocol, file states, trash.
+- [Authentication specification](server/docs/auth/spec.md): accounts, passwords, tokens, CSRF, login rate limiting.
+- [Database specification](server/docs/database/spec.md): roles and their rights, tables, ids, secrets.
+- [Network specification](server/docs/network/spec.md): LAN access, TLS, reverse proxy.
+- [Deployment specification](server/docs/deployment/spec.md): Docker setup, releases, rollback.
 
 ## Getting started (server)
 
-Requirements: JDK 25.
+Requirements: JDK 25 and Docker.
 
-```bash
-cd server
-./gradlew compileJava
-```
+1. Copy `.env.exemple` to `.env`, then follow its comments to create the three password files in `secrets/` and fill in the two passwords.
+2. Start PostgreSQL:
 
-The server needs a PostgreSQL database to start. The local setup (Docker Compose) is not available yet.
+   ```bash
+   docker compose -f compose.yaml -f compose.dev.yaml up -d
+   ```
+
+3. Start the server on `http://localhost:8080`:
+
+   ```bash
+   cd server
+   ./gradlew bootRun
+   ```
+
+Run the tests with `./gradlew test`, from `server/`. The integration tests start their own disposable PostgreSQL in Docker, so they need neither `.env` nor the database above.
 
 ## Roadmap
 
