@@ -17,8 +17,25 @@
 
 - Hashed with **Argon2id** through Spring Security's `Argon2PasswordEncoder`.
 - The encoder generates the salt and stores it, with its parameters, inside the encoded string (`$argon2id$v=19$m=…,t=…,p=…$<salt>$<hash>`): a single `password_hash` column, no salt to manage by hand.
+- Parameters: **19 MiB of memory (`19456` KiB), 2 iterations, parallelism 1**, with a 16-byte salt and a 32-byte hash. These are the minimum settings recommended by the OWASP Password Storage Cheat Sheet.
+  - Why not Spring's `defaultsForSpringSecurity_v5_8()`: it uses 16 MiB, slightly below that recommendation.
+  - Cost on the Pi (8 GB of RAM): five simultaneous logins take about 95 MiB, freed once each hash is computed.
+  - The parameters can be raised later without breaking existing accounts: each stored hash carries the ones it was computed with.
 - Why not SHA-256/SHA-512, even salted: they are built to be fast. A high-end GPU computes around 20 billion SHA-256 per second, enough to try every 8-character alphanumeric password in a few hours. Argon2id has a tunable time cost and a **memory cost** (tens of MB per attempt), which removes the GPU's advantage: from billions of attempts per second down to thousands.
-- The salt makes identical passwords produce different hashes and makes precomputed tables (rainbow tables) useless.
+- The salt makes identical passwords produce different hashes and makes precomputed tables (rainbow tables) useless. It does **not** make a weak password strong: an attacker holding the database still tries `Password1!` first against each hash, salt or not.
+- Sign-up rule: **at least 12 characters, no composition rule** (no forced uppercase, digit or special character), following ANSSI's recommendation. Why: composition rules produce predictable passwords (`Password1!` meets "upper + lower + digit + special") and push users toward patterns attackers try first; length adds more strength than forced character classes.
+- Maximum: **100 characters**. Why: the threat is not a password manager (they generate a few dozen characters) but an attacker sending huge passwords to make the server hash megabytes per request. 100 leaves room for long passphrases.
+
+## Sign-up
+
+- Request body: `email` and `password`, validated by Bean Validation on the DTO (not blank, email format, password length 12 to 100).
+- A successful sign-up returns **201 Created with no body**. Why: the client already knows the email it sent and has no use for the id; it goes on to the login.
+- An email already in use returns **409 Conflict** with no specific message; each client shows its own text.
+  - Why: an email already in use is the only cause of a 409 on this endpoint, so the status is enough. The client words it in the user's language, and the response does not echo an address.
+  - This hides nothing from an attacker, who reads the status as easily as a message.
+  - Why not a vague 400 to hide that the account exists: a distinct status would reveal it anyway, and a catch-all 400 tells a legitimate user nothing. Revealing that an email has an account is accepted: far less serious than a leaked password, sign-up is LAN only, and major providers (Gmail) do the same.
+- **No `SELECT` before the `INSERT`** to check the email. The `users_email_unique` constraint is the only check: the service catches the unique violation and turns it into the 409.
+  - Why: a prior `SELECT` adds a round trip and protects nothing. Two concurrent sign-ups both see no row and both insert; only the constraint stops the second one. Without handling that violation, the client would get a 500.
 
 ## Tokens
 
@@ -31,6 +48,7 @@
 
 - Claims: the user id (`sub`), `iat`, `exp`. Nothing confidential: a JWT is only base64-encoded, anyone holding it can read it. Its safety comes from the signature, which prevents any change.
 - Signed with an **asymmetric key pair**; the header carries a `kid` identifying the key.
+- Algorithm: **EdDSA with Ed25519**, through Nimbus JOSE+JWT (the library Spring Security already uses for JWTs). Why: chosen to learn it; keys and signatures are much smaller than RSA's (32-byte public key, 64-byte signature, against 256 bytes for an RSA-2048 signature) and signing is faster. Speed is not a deciding factor at the scale of a family server.
 - Why asymmetric: with a single server, HS256 would have been enough. A key pair separates signing from verifying: only the authentication code holds the private key; any future component that needs to verify tokens gets the public key only, and a leak on its side cannot forge tokens. It was also chosen to learn it.
 
 ### Refresh token
@@ -85,6 +103,11 @@ The server accepts two transports:
 - `SameSite=Lax` sends the cookie on top-level navigations (`GET` when following a link) but not on cross-site `POST`, `PUT`, `DELETE`.
 - **API rule: no `GET` ever changes state.** Without this rule, `Lax` protects nothing.
 - Why not `Strict`: the web app and the API share one origin, so `Strict` would not block the app's own calls; it would only make a user following a link to the drive from an e-mail arrive logged out.
+- **Spring Security's CSRF filter is disabled.** It is on by default and rejects any `POST` without a CSRF token with a `403`, unaware that this spec relies on `SameSite`. Why disabling is safe:
+  - sign-up (and login) happen before any cookie exists: there is nothing for a forged request to ride on;
+  - Android, desktop and curl use the `Authorization` header, which a browser never adds by itself;
+  - the web client's cookies are covered by `SameSite=Lax` and the no-state-changing-`GET` rule.
+  - Keeping CSRF tokens on top would be a second defense against the same attack, at the cost of the React client reading the token and sending it back on every request.
 
 ## Login rate limiting
 
@@ -111,7 +134,7 @@ Spring Boot sits behind Nginx: without configuration, every request comes from t
 
 ## Open
 
-- JWT signing algorithm (RS256 or EdDSA).
+- JWT `alg` header: `EdDSA` (RFC 8037) or the fully specified `Ed25519`; extra dependency Nimbus may need to sign with Ed25519.
 - Where the rate-limit counters live (memory, lost on restart, or database).
-- Password rules at sign-up.
+- Limiting simultaneous Argon2id computations: the login rate limit counts failures per (IP, account), so it stops neither a burst of sign-ups nor a burst of logins on many different accounts. 200 at once would need about 3.7 GiB.
 - Cookie paths (e.g. the refresh cookie limited to the refresh endpoint).
