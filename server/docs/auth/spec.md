@@ -30,7 +30,9 @@
 
 - Request body: `email` and `password`, validated by Bean Validation on the DTO (not blank, email format, password length 12 to 100).
 - A successful sign-up returns **201 Created with no body**. Why: the client already knows the email it sent and has no use for the id; it goes on to the login.
-- An email already in use returns **409 Conflict** with an explicit message: `Email <email> is already in use`.
+- An email already in use returns **409 Conflict** with no specific message; each client shows its own text.
+  - Why: an email already in use is the only cause of a 409 on this endpoint, so the status is enough. The client words it in the user's language, and the response does not echo an address.
+  - This hides nothing from an attacker, who reads the status as easily as a message.
   - Why not a vague 400 to hide that the account exists: a distinct status would reveal it anyway, and a catch-all 400 tells a legitimate user nothing. Revealing that an email has an account is accepted: far less serious than a leaked password, sign-up is LAN only, and major providers (Gmail) do the same.
 - **No `SELECT` before the `INSERT`** to check the email. The `users_email_unique` constraint is the only check: the service catches the unique violation and turns it into the 409.
   - Why: a prior `SELECT` adds a round trip and protects nothing. Two concurrent sign-ups both see no row and both insert; only the constraint stops the second one. Without handling that violation, the client would get a 500.
