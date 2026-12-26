@@ -1,4 +1,4 @@
-package my.pi.cloud.auth.dto;
+package my.pi.cloud.unit.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
+import my.pi.cloud.auth.dto.SignUpDto;
 
 class SignUpDtoTests {
 
