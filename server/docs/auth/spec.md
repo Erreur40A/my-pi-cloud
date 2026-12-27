@@ -38,6 +38,13 @@
   - Why: a prior `SELECT` adds a round trip and protects nothing. Two concurrent sign-ups both see no row and both insert; only the constraint stops the second one. Without handling that violation, the client would get a 500.
 - **The transaction covers the `INSERT` only**, through a `TransactionTemplate`; the password is hashed before it opens. Why: a transaction holds a database connection from start to end, and Argon2id is slow on purpose. With `@Transactional` on the whole method, a few simultaneous sign-ups would take every connection of the pool while using none of them.
 
+## Login
+
+- Request body: `email` and `password`, in a DTO of its own. The email is normalized as at sign-up. The password must not be blank and has the same 100-character maximum, but **no minimum**. Why: raising the sign-up minimum one day must not lock out users who chose their password under the old rule.
+- An unknown email and a wrong password both return the same **401**, with the same body.
+  - Why, when the sign-up's 409 already reveals that an email is in use: probing through sign-up creates an account for every free address, which leaves traces and can be limited. Keeping the login silent costs little.
+- **Same response time in both cases**: when the email is unknown, the received password is still compared with a dummy hash made with the same Argon2id parameters, and the answer is 401 whatever the result. Why: without it, an unknown email would be answered faster (the cost of a hash), and timing the responses would tell which emails have an account.
+
 ## Tokens
 
 | Token | Format | Lifetime | Stored server-side |
