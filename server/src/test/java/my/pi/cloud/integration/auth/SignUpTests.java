@@ -3,7 +3,9 @@ package my.pi.cloud.integration.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,9 @@ class SignUpTests extends IntegrationTest {
 
   private static final String PASSWORD = "correct horse battery";
 
+  // JUnit creates one instance per test: every test gets an address of its own.
+  private final String email = "alice-" + UUID.randomUUID() + "@example.com";
+
   @LocalServerPort
   private int port;
 
@@ -34,33 +39,33 @@ class SignUpTests extends IntegrationTest {
   private RestTestClient client;
 
   @BeforeEach
-  void resetState() {
-    jdbcTemplate.update("DELETE FROM users");
+  void createClient() {
     client = RestTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
   }
 
   @Test
   void createsUserWithArgon2idHash() {
-    assertThat(signUp("alice@example.com", PASSWORD)).isEqualTo(HttpStatus.CREATED);
+    assertThat(signUp(email, PASSWORD)).isEqualTo(HttpStatus.CREATED);
 
-    String hash = jdbcTemplate.queryForObject(
-        "SELECT password_hash FROM users WHERE email = 'alice@example.com'", String.class);
-    assertThat(hash).startsWith("$argon2id$v=19$m=19456,t=2,p=1$");
-    assertThat(passwordEncoder.matches(PASSWORD, hash)).isTrue();
+    assertThat(storedHashes()).singleElement().satisfies(hash -> {
+      // The only place that pins the parameters of the spec: weakening them must be deliberate.
+      assertThat(hash).startsWith("$argon2id$v=19$m=19456,t=2,p=1$");
+      assertThat(passwordEncoder.matches(PASSWORD, hash)).isTrue();
+    });
   }
 
   @Test
   void rejectsEmailAlreadyInUseWhateverItsCase() {
-    signUp("alice@example.com", PASSWORD);
+    signUp(email, PASSWORD);
 
-    assertThat(signUp(" Alice@Example.COM ", PASSWORD)).isEqualTo(HttpStatus.CONFLICT);
-    assertThat(storedEmails()).containsExactly("alice@example.com");
+    assertThat(signUp(" " + email.toUpperCase(Locale.ROOT) + " ", PASSWORD)).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(storedHashes()).hasSize(1);
   }
 
   @Test
   void rejectsInvalidBody() {
-    assertThat(signUp("alice@example.com", "too short")).isEqualTo(HttpStatus.BAD_REQUEST);
-    assertThat(storedEmails()).isEmpty();
+    assertThat(signUp(email, "too short")).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(storedHashes()).isEmpty();
   }
 
   @Test
@@ -81,7 +86,8 @@ class SignUpTests extends IntegrationTest {
         .getStatus();
   }
 
-  private List<String> storedEmails() {
-    return jdbcTemplate.queryForList("SELECT email FROM users", String.class);
+  private List<String> storedHashes() {
+    return jdbcTemplate.queryForList(
+        "SELECT password_hash FROM users WHERE email = ?", String.class, email);
   }
 }
