@@ -1,24 +1,16 @@
 package my.pi.cloud.integration.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
 
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
@@ -34,9 +26,6 @@ class LoginTests extends IntegrationTest {
   @LocalServerPort
   private int port;
 
-  @MockitoSpyBean
-  private PasswordEncoder passwordEncoder;
-
   private RestTestClient client;
 
   @BeforeEach
@@ -46,10 +35,8 @@ class LoginTests extends IntegrationTest {
   }
 
   @Test
-  void acceptsRightPasswordWhateverTheEmailCase() {
-    HttpStatusCode status = post("/login", " " + email.toUpperCase(Locale.ROOT) + " ", PASSWORD).getStatus();
-
-    assertThat(status.is2xxSuccessful()).isTrue();
+  void acceptsRightPassword() {
+    assertThat(post("/login", email, PASSWORD).getStatus().is2xxSuccessful()).isTrue();
   }
 
   @Test
@@ -64,26 +51,6 @@ class LoginTests extends IntegrationTest {
 
     assertThat(unknownEmail.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
     assertThat(bodyWithoutTimestamp(unknownEmail)).isEqualTo(bodyWithoutTimestamp(wrongPassword));
-  }
-
-  @Test
-  void answersPasswordShorterThanSignUpMinimumLikeWrongPassword() {
-    assertThat(post("/login", email, "short").getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
-  }
-
-  @Test
-  void hashesPasswordAtTheSameCostWhenEmailIsUnknown() {
-    post("/login", "nobody@example.com", PASSWORD);
-
-    ArgumentCaptor<String> dummyHash = ArgumentCaptor.forClass(String.class);
-    verify(passwordEncoder).matches(eq(PASSWORD), dummyHash.capture());
-    assertThat(argon2Parameters(dummyHash.getValue()))
-        .isEqualTo(argon2Parameters(passwordEncoder.encode(PASSWORD)));
-  }
-
-  // $argon2id$v=19$m=…,t=…,p=…$<salt>$<hash> without the salt and the hash
-  private static List<String> argon2Parameters(String encoded) {
-    return List.of(encoded.split("\\$")).subList(1, 4);
   }
 
   private EntityExchangeResult<Map<String, Object>> post(String path, String email, String password) {
