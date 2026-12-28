@@ -23,6 +23,7 @@ public class SecurityConfig {
       .authorizeHttpRequests(authorize -> authorize
           .requestMatchers("/actuator/health").permitAll()
           .requestMatchers(HttpMethod.POST, "/signup").permitAll()
+          .requestMatchers(HttpMethod.POST, "/login").permitAll()
           .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
           .anyRequest().authenticated()
       );
