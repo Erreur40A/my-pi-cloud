@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Size;
 import my.pi.cloud.common.user.EmailNormalizer;
 
 public record SignUpDto( @NotBlank @Email String email, 
-                         @NotBlank @Size(max = 100) String password) {
+                         @NotBlank @Size(min = 12, max = 100) String password) {
   
   public SignUpDto {
     email = EmailNormalizer.normalize(email);
