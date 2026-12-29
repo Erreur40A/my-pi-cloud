@@ -1,5 +1,8 @@
 package my.pi.cloud.integration;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -15,6 +18,8 @@ public abstract class IntegrationTest {
 
   private static final String OWNER_PASSWORD = "test-owner-password";
   private static final String APP_PASSWORD = "test-app-password";
+  private static final String JWT_SECRET =
+      Base64.getEncoder().encodeToString("test-secret-of-exactly-32-bytes!".getBytes(StandardCharsets.UTF_8));
 
   // Started once and shared by every test class; Testcontainers removes it when the JVM exits.
   private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.6")
@@ -33,5 +38,6 @@ public abstract class IntegrationTest {
     registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
     registry.add("spring.datasource.password", () -> APP_PASSWORD);
     registry.add("spring.flyway.password", () -> OWNER_PASSWORD);
+    registry.add("cloud.jwt.secret", () -> JWT_SECRET);
   }
 }

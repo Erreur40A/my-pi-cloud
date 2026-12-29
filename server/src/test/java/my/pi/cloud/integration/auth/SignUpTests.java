@@ -69,8 +69,7 @@ class SignUpTests extends IntegrationTest {
     HttpStatusCode status = client.get().uri("/unknown").exchange()
         .returnResult(Void.class).getStatus();
 
-    // 403 for now; the login will bring the entry point that answers 401.
-    assertThat(status).isIn(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN);
+    assertThat(status).isEqualTo(HttpStatus.UNAUTHORIZED);
   }
 
   private HttpStatusCode signUp(String email, String password) {
