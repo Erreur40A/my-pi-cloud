@@ -74,6 +74,26 @@ See [auth](../auth/spec.md#accounts).
 - The `updated_at` trigger lives in the database, not in Hibernate (`@UpdateTimestamp`) or the service: the `DEFAULT` only applies on `INSERT`, and a trigger also covers an `UPDATE` run by hand in `psql`.
 - The trigger has no `WHEN (OLD.* IS DISTINCT FROM NEW.*)` clause: an `UPDATE` that changes nothing still moves `updated_at`. Accepted because Hibernate's dirty checking only sends an `UPDATE` for an entity whose fields actually changed. Exceptions to keep in mind: bulk JPQL/HQL updates (`UPDATE User u SET …`) and native queries bypass dirty checking, as do `UPDATE`s run by hand in `psql`.
 
+### `refresh_tokens`
+
+One row per refresh token issued, used ones included. See [auth](../auth/spec.md#refresh-token).
+
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | `uuid` | primary key, `DEFAULT uuidv7()` | see [Ids](#ids) |
+| `user_id` | `uuid` | `NOT NULL`, foreign key to `users` with `ON DELETE CASCADE`, indexed | "log out all my devices" targets this column |
+| `chain_id` | `uuid` | `NOT NULL`, indexed | shared by every token of one login; logout and reuse detection target this column |
+| `token_hash` | `text` | `NOT NULL`, unique | SHA-256 of the token in hexadecimal (64 characters), the lookup key |
+| `created_at` | `timestamptz` | `NOT NULL`, `DEFAULT now()` | |
+| `expires_at` | `timestamptz` | `NOT NULL` | 30 days after creation |
+| `used_at` | `timestamptz` | | `NULL` until the token is exchanged |
+| `revoked_at` | `timestamptz` | | `NULL` until the chain is revoked |
+
+- Why `used_at` rather than a counter: a token is used once, so it is either new or used. The date holds the same information, and the grace period needs it.
+- Why `revoked_at` on top of `used_at`: a token refused after a logout must not be mistaken for a stolen one.
+- Why `text` rather than `bytea` for the hash: a plain `String` in Java, easy to read and compare. It takes twice the space (64 characters for 32 bytes), which does not matter at this scale.
+- `chain_id` and `user_id` each get an explicit index: PostgreSQL only creates one by itself for a primary key or a unique constraint, not for a foreign key. The one on `user_id` also serves `ON DELETE CASCADE`, which would otherwise scan the whole table.
+
 ## Rights on future tables
 
 - A `GRANT … ON ALL TABLES` only covers the tables that exist when it runs. When the init script runs, Flyway has created nothing yet.
@@ -115,3 +135,5 @@ Three passwords, one file each in `secrets/`:
 - Without Swarm, a Compose `file:` secret is a bind mount: inside the container, the file keeps its owner and mode from the host (`uid`, `gid` and `mode` are ignored). The superuser's file can stay `400` owned by UID 999. The two others must be readable by both containers: shared group and `440`, see [deployment](../deployment/spec.md#open).
 
 ## Open
+
+- When to delete expired refresh tokens: used rows are kept, so the table only grows.
