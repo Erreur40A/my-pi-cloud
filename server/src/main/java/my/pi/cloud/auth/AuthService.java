@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import my.pi.cloud.auth.dto.LoginDto;
 import my.pi.cloud.auth.dto.SignUpDto;
+import my.pi.cloud.auth.dto.LoginResponseDto;
 import my.pi.cloud.common.user.UserRepository;
 import my.pi.cloud.common.user.entity.User;
 
@@ -25,12 +26,14 @@ public class AuthService {
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
   private final TransactionTemplate transactionTemplate;
+  private final TokenService tokenService;
   private static final Logger logger = LoggerFactory.getLogger(AuthService.class);
 
-  public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, TransactionTemplate transactionTemplate){
+  public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, TransactionTemplate transactionTemplate, TokenService tokenService){
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.transactionTemplate = transactionTemplate;
+    this.tokenService = tokenService;
 
     this.dummyPwdHash = this.passwordEncoder.encode(UUID.randomUUID().toString());
   }
@@ -53,7 +56,7 @@ public class AuthService {
     }
   }
 
-  public void login(LoginDto loginDto){
+  public LoginResponseDto login(LoginDto loginDto){
     Optional<User> user = userRepository.findByEmail(loginDto.email());
 
     if(user.isEmpty()){
@@ -68,6 +71,8 @@ public class AuthService {
       logger.warn("Login : bad password for user {}", user.get().getId());
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
     }
+
+    return new LoginResponseDto(tokenService.createAccessToken(user.get().getId()));
   }
 
   private boolean isEmailUniqueViolation(DataIntegrityViolationException e) {
