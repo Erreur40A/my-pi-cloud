@@ -38,6 +38,13 @@
   - Why: a prior `SELECT` adds a round trip and protects nothing. Two concurrent sign-ups both see no row and both insert; only the constraint stops the second one. Without handling that violation, the client would get a 500.
 - **The transaction covers the `INSERT` only**, through a `TransactionTemplate`; the password is hashed before it opens. Why: a transaction holds a database connection from start to end, and Argon2id is slow on purpose. With `@Transactional` on the whole method, a few simultaneous sign-ups would take every connection of the pool while using none of them.
 
+## Login
+
+- Request body: `email` and `password`, in a DTO of its own. The email is normalized as at sign-up. The password must not be blank and has the same 100-character maximum, but **no minimum**. Why: raising the sign-up minimum one day must not lock out users who chose their password under the old rule.
+- An unknown email and a wrong password both return the same **401**, with the same body.
+  - Why, when the sign-up's 409 already reveals that an email is in use: probing through sign-up creates an account for every free address, which leaves traces and can be limited. Keeping the login silent costs little.
+- **Same response time in both cases**: when the email is unknown, the received password is still compared with a dummy hash made with the same Argon2id parameters, and the answer is 401 whatever the result. Why: without it, an unknown email would be answered faster (the cost of a hash), and timing the responses would tell which emails have an account.
+
 ## Tokens
 
 | Token | Format | Lifetime | Stored server-side |
@@ -48,9 +55,8 @@
 ### Access token (JWT)
 
 - Claims: the user id (`sub`), `iat`, `exp`. Nothing confidential: a JWT is only base64-encoded, anyone holding it can read it. Its safety comes from the signature, which prevents any change.
-- Signed with an **asymmetric key pair**; the header carries a `kid` identifying the key.
-- Algorithm: **EdDSA with Ed25519**, through Nimbus JOSE+JWT (the library Spring Security already uses for JWTs). Why: chosen to learn it; keys and signatures are much smaller than RSA's (32-byte public key, 64-byte signature, against 256 bytes for an RSA-2048 signature) and signing is faster. Speed is not a deciding factor at the scale of a family server.
-- Why asymmetric: with a single server, HS256 would have been enough. A key pair separates signing from verifying: only the authentication code holds the private key; any future component that needs to verify tokens gets the public key only, and a leak on its side cannot forge tokens. It was also chosen to learn it.
+- Algorithm: **HS256**, one secret that both signs and verifies, through Nimbus JOSE+JWT (the library Spring Security already uses for JWTs).
+- Why not a key pair (Ed25519 was the first choice): it separates signing from verifying, which only helps when another service verifies tokens without being allowed to create them. Here the same server does both, so whoever breaks into it gets both keys anyway. To revisit if another service ever has to verify tokens.
 
 ### Refresh token
 
@@ -66,12 +72,17 @@
 
 ## Signing key
 
-- The private key is provided as a **Docker Compose secret**, mounted read-only at `/run/secrets/jwt_private_key`. It is never in the repo nor in an image; the host-side `secrets/` folder is git-ignored.
+- **32 random bytes**, generated once per machine with `openssl rand -base64 32`; the development machine and the Pi each have their own.
+  - Why random: anyone holding a single token can test candidate secrets offline, with no request to the server. A phrase chosen by a human would eventually be found.
+  - Why 32 bytes: the minimum for HS256 (RFC 7518).
+  - Why not generated at startup: every restart would invalidate the tokens in use.
+- On the Pi, a **Docker Compose secret**, mounted read-only at `/run/secrets/jwt_secret`. It is never in the repo nor in an image; the host-side `secrets/` folder is git-ignored.
+- In development, `JWT_SECRET` in `.env`, like the database passwords: `bootRun` runs outside Docker and has no `/run/secrets/`.
 - Rejected:
   - the Pi's OS keyring: Ubuntu Server has no graphical session to unlock it at boot, and the container cannot see the host's keyring;
   - `RUN --mount=type=secret`: a build-time secret, gone once the image is built; the key is needed at runtime.
-- **Normal rotation**: new key pair with a new `kid`; the old public key is kept for 15 minutes so access tokens in flight stay valid.
-- **Leak**: new key pair, old public key removed immediately. Every access token becomes invalid and users log in again. Nothing else is lost.
+- **Changing the secret** (leak or not): replace it and restart. Every access token becomes invalid at once, but nobody has to log in again: the client gets a `401`, sends its refresh token, which does not depend on this secret, and receives a new access token.
+  - No `kid` in the header: it tells which of several keys signed a token, and there is only one. Keeping the old key valid for a while would only save each client one refresh.
 
 ## Token storage on clients
 
@@ -135,7 +146,6 @@ Spring Boot sits behind Nginx: without configuration, every request comes from t
 
 ## Open
 
-- JWT `alg` header: `EdDSA` (RFC 8037) or the fully specified `Ed25519`; extra dependency Nimbus may need to sign with Ed25519.
 - Where the rate-limit counters live (memory, lost on restart, or database).
 - Limiting simultaneous Argon2id computations: the login rate limit counts failures per (IP, account), so it stops neither a burst of sign-ups nor a burst of logins on many different accounts. 200 at once would need about 3.7 GiB.
 - Cookie paths (e.g. the refresh cookie limited to the refresh endpoint).

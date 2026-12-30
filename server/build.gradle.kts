@@ -25,6 +25,7 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-validation")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
 	implementation("org.flywaydb:flyway-database-postgresql")
+  implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
 	developmentOnly("org.springframework.boot:spring-boot-devtools")
 	runtimeOnly("org.bouncycastle:bcprov-jdk18on:1.87")
 	runtimeOnly("org.postgresql:postgresql")

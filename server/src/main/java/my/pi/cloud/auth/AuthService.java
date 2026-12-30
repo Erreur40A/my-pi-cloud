@@ -1,5 +1,8 @@
 package my.pi.cloud.auth;
 
+import java.util.Optional;
+import java.util.UUID;
+
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,22 +13,29 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import my.pi.cloud.auth.dto.LoginDto;
 import my.pi.cloud.auth.dto.SignUpDto;
+import my.pi.cloud.auth.dto.LoginResponseDto;
 import my.pi.cloud.common.user.UserRepository;
 import my.pi.cloud.common.user.entity.User;
 
 @Service
 public class AuthService {
   
+  private final String dummyPwdHash;
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
   private final TransactionTemplate transactionTemplate;
+  private final TokenService tokenService;
   private static final Logger logger = LoggerFactory.getLogger(AuthService.class);
 
-  public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, TransactionTemplate transactionTemplate){
+  public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, TransactionTemplate transactionTemplate, TokenService tokenService){
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.transactionTemplate = transactionTemplate;
+    this.tokenService = tokenService;
+
+    this.dummyPwdHash = this.passwordEncoder.encode(UUID.randomUUID().toString());
   }
 
   public void signup(SignUpDto signUpDto){
@@ -39,11 +49,30 @@ public class AuthService {
       });
     } catch (DataIntegrityViolationException e) {
       if(isEmailUniqueViolation(e)) {
-        logger.warn("Email already in use");
+        logger.warn("Signup : Email already in use");
         throw new ResponseStatusException(HttpStatus.CONFLICT);
       } 
       throw e;
     }
+  }
+
+  public LoginResponseDto login(LoginDto loginDto){
+    Optional<User> user = userRepository.findByEmail(loginDto.email());
+
+    if(user.isEmpty()){
+      // same response time as a wrong password, so timing does not reveal which emails exist
+      passwordEncoder.matches(loginDto.password(), dummyPwdHash);
+
+      logger.warn("Login : unknown email");
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+    }
+
+    if(!passwordEncoder.matches(loginDto.password(), user.get().getPasswordHash())){
+      logger.warn("Login : bad password for user {}", user.get().getId());
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+    }
+
+    return new LoginResponseDto(tokenService.createAccessToken(user.get().getId()));
   }
 
   private boolean isEmailUniqueViolation(DataIntegrityViolationException e) {

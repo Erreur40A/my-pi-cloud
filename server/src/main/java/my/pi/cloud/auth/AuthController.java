@@ -7,8 +7,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
+import my.pi.cloud.auth.dto.LoginDto;
 import my.pi.cloud.auth.dto.SignUpDto;
-
+import my.pi.cloud.auth.dto.LoginResponseDto;
 
 @RestController 
 public class AuthController {
@@ -23,6 +24,11 @@ public class AuthController {
   @ResponseStatus(HttpStatus.CREATED)
   public void signup(@RequestBody @Valid SignUpDto signUpDto) {
     authService.signup(signUpDto);
+  }
+    
+  @PostMapping("/login")
+  public LoginResponseDto login(@RequestBody @Valid LoginDto loginDto) {
+    return authService.login(loginDto);
   }
     
 }
