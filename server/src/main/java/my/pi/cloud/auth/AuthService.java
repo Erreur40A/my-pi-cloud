@@ -1,5 +1,7 @@
 package my.pi.cloud.auth;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,8 +16,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import my.pi.cloud.auth.dto.LoginDto;
-import my.pi.cloud.auth.dto.SignUpDto;
 import my.pi.cloud.auth.dto.LoginResponseDto;
+import my.pi.cloud.auth.dto.SignUpDto;
+import my.pi.cloud.auth.entity.RefreshToken;
 import my.pi.cloud.common.user.UserRepository;
 import my.pi.cloud.common.user.entity.User;
 
@@ -27,13 +30,15 @@ public class AuthService {
   private final PasswordEncoder passwordEncoder;
   private final TransactionTemplate transactionTemplate;
   private final TokenService tokenService;
+  private final RefreshTokenRepository refreshTokenRepository;
   private static final Logger logger = LoggerFactory.getLogger(AuthService.class);
 
-  public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, TransactionTemplate transactionTemplate, TokenService tokenService){
+  public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, TransactionTemplate transactionTemplate, TokenService tokenService, RefreshTokenRepository refreshTokenRepository){
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.transactionTemplate = transactionTemplate;
     this.tokenService = tokenService;
+    this.refreshTokenRepository = refreshTokenRepository;
 
     this.dummyPwdHash = this.passwordEncoder.encode(UUID.randomUUID().toString());
   }
@@ -72,7 +77,22 @@ public class AuthService {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
     }
 
-    return new LoginResponseDto(tokenService.createAccessToken(user.get().getId()));
+    String accessToken = tokenService.createAccessToken(user.get().getId());
+    UUID refreshTokenValue = tokenService.createRefreshToken();
+    String hashRefreshToken = tokenService.hashRefreshToken(refreshTokenValue);
+   
+    RefreshToken refreshToken = new RefreshToken(
+      user.get().getId(),
+      UUID.randomUUID(), 
+      hashRefreshToken,
+      Instant.now().plus(Duration.ofDays(30))
+    );
+
+    transactionTemplate.executeWithoutResult(status -> {
+      refreshTokenRepository.create(refreshToken);
+    });
+
+    return new LoginResponseDto(accessToken, refreshTokenValue.toString());
   }
 
   private boolean isEmailUniqueViolation(DataIntegrityViolationException e) {

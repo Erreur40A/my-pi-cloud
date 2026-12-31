@@ -8,8 +8,6 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.UUID;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -22,7 +20,6 @@ import org.springframework.stereotype.Service;
 public class TokenService {
   
   private final JwtEncoder jwtEncoder;
-  private static final Logger logger = LoggerFactory.getLogger(TokenService.class);
 
   public TokenService(JwtEncoder jwtEncoder){
     this.jwtEncoder = jwtEncoder;
