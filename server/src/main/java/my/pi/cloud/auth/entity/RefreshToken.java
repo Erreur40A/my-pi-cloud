@@ -51,6 +51,11 @@ public class RefreshToken {
 
   protected RefreshToken() {}
 
+  public boolean isActive() {
+    if(Instant.now().isAfter(expiresAt) || revokedAt != null || usedAt != null) return false;
+    return true;
+  }
+
   public UUID getId() {
     return id;
   }

@@ -37,11 +37,20 @@ public class RefreshTokenRepository {
     return numberOfRowUpdated;
   }
 
-  public void revokeAllToken(RefreshToken refreshToken){
-    String revokeQuery = "UPDATE refresh_tokens SET revoked_at = now() WHERE chain_id = ?";
+  public void revokeChain(RefreshToken refreshToken){
+    String revokeQuery = "UPDATE refresh_tokens SET revoked_at = now() WHERE chain_id = ? AND revoked_at IS NULL";
 
     Query query = entityManager.createNativeQuery(revokeQuery);
     query.setParameter(1, refreshToken.getChainId());
+
+    query.executeUpdate();
+  }
+
+  public void revokeAllToken(RefreshToken refreshToken){
+    String revokeQuery = "UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = ? AND revoked_at IS NULL AND expires_at > now()";
+
+    Query query = entityManager.createNativeQuery(revokeQuery);
+    query.setParameter(1, refreshToken.getUserId());
 
     query.executeUpdate();
   }

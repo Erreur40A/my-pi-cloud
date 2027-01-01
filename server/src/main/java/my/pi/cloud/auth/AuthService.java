@@ -110,7 +110,7 @@ public class AuthService {
 
         if(numberOfRowsUpdated == 0 && diff >= 3 && oldRefreshToken.get().getRevokedAt() == null){
           logger.warn("Refresh : token reuse detected for user {}, chain revoked", oldRefreshToken.get().getUserId());
-          refreshTokenRepository.revokeAllToken(oldRefreshToken.get());
+          refreshTokenRepository.revokeChain(oldRefreshToken.get());
           return Optional.empty();
         }
       }
@@ -140,9 +140,35 @@ public class AuthService {
     return loginResponseDto.get();
   }
 
+  public void logout(RefreshTokenDto refreshTokenDto){
+    String refreshTokenHash = tokenService.hashRefreshToken(refreshTokenDto.refreshToken());
+    Optional<RefreshToken> refreshToken = refreshTokenRepository.findRefreshTokenHash(refreshTokenHash);
+
+    if(refreshToken.isEmpty()) return;
+    
+    transactionTemplate.executeWithoutResult(status -> {
+      refreshTokenRepository.revokeChain(refreshToken.get());
+    });
+  }
+
+  public void logoutAll(RefreshTokenDto refreshTokenDto){
+    String refreshTokenHash = tokenService.hashRefreshToken(refreshTokenDto.refreshToken());
+    Optional<RefreshToken> refreshToken = refreshTokenRepository.findRefreshTokenHash(refreshTokenHash);
+
+    if(refreshToken.isEmpty() || !refreshToken.get().isActive()){
+      logger.warn("LogoutAll : invalid token");
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+    }
+    
+    transactionTemplate.executeWithoutResult(status -> {
+      refreshTokenRepository.revokeAllToken(refreshToken.get());
+    });
+  }
+
   private boolean isEmailUniqueViolation(DataIntegrityViolationException e) {
     if(e.getCause() instanceof ConstraintViolationException cve)
       return "users_email_unique".equals(cve.getConstraintName());
     return false;
   }
+
 }

@@ -8,9 +8,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 import my.pi.cloud.auth.dto.LoginDto;
-import my.pi.cloud.auth.dto.SignUpDto;
 import my.pi.cloud.auth.dto.LoginResponseDto;
 import my.pi.cloud.auth.dto.RefreshTokenDto;
+import my.pi.cloud.auth.dto.SignUpDto;
 
 @RestController 
 public class AuthController {
@@ -36,4 +36,17 @@ public class AuthController {
   public LoginResponseDto refresh(@RequestBody @Valid RefreshTokenDto refreshTokenDto) {
     return authService.refresh(refreshTokenDto);
   }
+
+  @PostMapping("/logout/all")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void logoutAll(@RequestBody @Valid RefreshTokenDto refreshTokenDto) {
+    authService.logoutAll(refreshTokenDto);
+  }
+
+  @PostMapping("/logout")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void logout(@RequestBody @Valid RefreshTokenDto refreshTokenDto) {
+    authService.logout(refreshTokenDto);
+  }
+
 }
