@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import my.pi.cloud.auth.dto.LoginDto;
 import my.pi.cloud.auth.dto.LoginResponseDto;
+import my.pi.cloud.auth.dto.RefreshTokenDto;
 import my.pi.cloud.auth.dto.SignUpDto;
 import my.pi.cloud.auth.entity.RefreshToken;
 import my.pi.cloud.common.user.UserRepository;
@@ -93,6 +94,50 @@ public class AuthService {
     });
 
     return new LoginResponseDto(accessToken, refreshTokenValue.toString());
+  }
+
+  public LoginResponseDto refresh(RefreshTokenDto refreshTokenDto){
+    String oldRefreshTokenHash = tokenService.hashRefreshToken(refreshTokenDto.refreshToken());
+    
+    Optional<LoginResponseDto> loginResponseDto = transactionTemplate.execute(status -> {
+      int numberOfRowsUpdated = refreshTokenRepository.markAsUsed(oldRefreshTokenHash);
+      Optional<RefreshToken> oldRefreshToken = refreshTokenRepository.findRefreshTokenHash(oldRefreshTokenHash);
+
+      if(oldRefreshToken.isEmpty()) return Optional.empty();
+   
+      if(oldRefreshToken.get().getUsedAt() != null){
+        long diff = Duration.between(oldRefreshToken.get().getUsedAt(), Instant.now()).toSeconds();
+
+        if(numberOfRowsUpdated == 0 && diff >= 3 && oldRefreshToken.get().getRevokedAt() == null){
+          logger.warn("Refresh : token reuse detected for user {}, chain revoked", oldRefreshToken.get().getUserId());
+          refreshTokenRepository.revokeAllToken(oldRefreshToken.get());
+          return Optional.empty();
+        }
+      }
+
+      if(numberOfRowsUpdated == 0) return Optional.empty();
+
+      String accessToken = tokenService.createAccessToken(oldRefreshToken.get().getUserId());
+      UUID refreshToken = tokenService.createRefreshToken();
+
+      RefreshToken newRefreshToken = new RefreshToken(
+        oldRefreshToken.get().getUserId(), 
+        oldRefreshToken.get().getChainId(),
+        tokenService.hashRefreshToken(refreshToken),
+        Instant.now().plus(Duration.ofDays(30))
+      );
+
+      refreshTokenRepository.create(newRefreshToken);
+
+      return Optional.ofNullable(new LoginResponseDto(accessToken, refreshToken.toString()));
+    });
+
+    if(loginResponseDto.isEmpty()){
+      logger.warn("Refresh : refresh refused");
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+    }
+
+    return loginResponseDto.get();
   }
 
   private boolean isEmailUniqueViolation(DataIntegrityViolationException e) {

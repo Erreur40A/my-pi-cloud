@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import my.pi.cloud.auth.dto.LoginDto;
 import my.pi.cloud.auth.dto.SignUpDto;
 import my.pi.cloud.auth.dto.LoginResponseDto;
+import my.pi.cloud.auth.dto.RefreshTokenDto;
 
 @RestController 
 public class AuthController {
@@ -31,4 +32,8 @@ public class AuthController {
     return authService.login(loginDto);
   }
     
+  @PostMapping("/refresh")
+  public LoginResponseDto refresh(@RequestBody @Valid RefreshTokenDto refreshTokenDto) {
+    return authService.refresh(refreshTokenDto);
+  }
 }
