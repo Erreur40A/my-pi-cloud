@@ -75,8 +75,12 @@
 
 ### Logout
 
-- Logout revokes the refresh token chain of **this device** only.
-- "Log out all my devices" revokes every chain of the user. In V1.
+- `POST /logout` revokes the refresh token chain of **this device** only.
+- `POST /logout/all` ("log out all my devices") revokes every chain of the user. In V1.
+- **Both routes are public and take the refresh token.** Why: the access token does not say which chain it belongs to, so the refresh token is needed anyway. Requiring an access token on top would stop nobody, since a refresh token is enough to get one, and a user idle for more than 15 minutes would need a refresh just to log out.
+- `/logout` always returns **204 No Content**, even for an unknown, expired or revoked token. Why: the device is already logged out, which is what the user asked for.
+- `/logout/all` returns **401** when the token is not valid anymore (unknown, expired, used or revoked). Why: nothing is revoked in that case, and a 204 would let a user whose phone was stolen believe it is logged out. Accepting a dead token would also let anyone finding an old one log the user out everywhere.
+- Access tokens already issued stay valid until they expire, 15 minutes at most: the server does not store them.
 
 ## Signing key
 
