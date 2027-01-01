@@ -93,6 +93,7 @@ One row per refresh token issued, used ones included. See [auth](../auth/spec.md
 - Why `revoked_at` on top of `used_at`: a token refused after a logout must not be mistaken for a stolen one.
 - Why `text` rather than `bytea` for the hash: a plain `String` in Java, easy to read and compare. It takes twice the space (64 characters for 32 bytes), which does not matter at this scale.
 - `chain_id` and `user_id` each get an explicit index: PostgreSQL only creates one by itself for a primary key or a unique constraint, not for a foreign key. The one on `user_id` also serves `ON DELETE CASCADE`, which would otherwise scan the whole table.
+- A row is **deleted once `expires_at` has passed**, whether the token was used, revoked or neither. Why: used and revoked rows are kept for reuse detection, so the table would grow forever; an expired token is refused anyway, and a single rule covers every case.
 
 ## Rights on future tables
 
@@ -136,4 +137,4 @@ Three passwords, one file each in `secrets/`:
 
 ## Open
 
-- When to delete expired refresh tokens: used rows are kept, so the table only grows.
+- What triggers the deletion of expired refresh tokens, and how often (e.g. a daily scheduled task).
