@@ -1,7 +1,11 @@
 package my.pi.cloud.auth;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.UUID;
 
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -10,6 +14,7 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
+
 
 @Service
 public class TokenService {
@@ -34,5 +39,23 @@ public class TokenService {
       .from(JwsHeader.with(MacAlgorithm.HS256).build(), claims);
 
     return jwtEncoder.encode(jwtEncoderParameters).getTokenValue();
+  }
+
+  public UUID createRefreshToken(){
+    return UUID.randomUUID();
+  }
+
+  public String hashRefreshToken(UUID uuid){
+    byte[] byteHash;
+
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      byteHash = digest.digest(uuid.toString().getBytes(StandardCharsets.UTF_8));
+
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+
+    return HexFormat.of().formatHex(byteHash);
   }
 }

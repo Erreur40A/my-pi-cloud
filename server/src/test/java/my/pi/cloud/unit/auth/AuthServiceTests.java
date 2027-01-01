@@ -18,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import my.pi.cloud.auth.AuthService;
+import my.pi.cloud.auth.RefreshTokenRepository;
 import my.pi.cloud.auth.SecurityConfig;
 import my.pi.cloud.auth.TokenService;
 import my.pi.cloud.auth.dto.LoginDto;
@@ -31,7 +32,8 @@ class AuthServiceTests {
   private final UserRepository userRepository = mock(UserRepository.class);
   private final PasswordEncoder passwordEncoder = spy(new SecurityConfig().passwordEncoder());
   private final AuthService authService =
-      new AuthService(userRepository, passwordEncoder, new TransactionTemplate(), mock(TokenService.class));
+      new AuthService(userRepository, passwordEncoder, new TransactionTemplate(),
+          mock(TokenService.class), mock(RefreshTokenRepository.class));
 
   @Test
   void hashesPasswordAtTheSameCostWhenEmailIsUnknown() {

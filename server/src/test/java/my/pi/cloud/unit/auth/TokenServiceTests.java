@@ -34,4 +34,13 @@ class TokenServiceTests {
     assertThat(jwt.getSubject()).isEqualTo(userId.toString());
     assertThat(Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt())).isEqualTo(Duration.ofMinutes(15));
   }
+
+  @Test
+  void hashesRefreshTokenWithSha256InHexadecimal() {
+    UUID token = UUID.fromString("0b9c5f2e-7d41-4c8a-9e36-1f2a3b4c5d6e");
+
+    // printf %s 0b9c5f2e-7d41-4c8a-9e36-1f2a3b4c5d6e | sha256sum
+    assertThat(tokenService.hashRefreshToken(token))
+        .isEqualTo("18683a724e5f006ab0c4d9d2e3bbb1ae80802263bccc56d1615e37172b647269");
+  }
 }
